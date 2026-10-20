@@ -8,7 +8,7 @@ use typst_library::diag::{
     At, Hint, HintedStrResult, HintedString, SourceResult, Trace, Tracepoint, bail,
 };
 use typst_library::engine::Engine;
-use typst_library::foundations::{Content, Fold, Packed, Resolve, Smart, StyleChain};
+use typst_library::foundations::{Content, Fold, Packed, Smart, StyleChain};
 use typst_library::layout::{
     Abs, Alignment, Axes, Celled, FixedAlignment, GridCell, GridChild, GridElem,
     GridItem, Length, OuterHAlignment, OuterVAlignment, Rel, ResolvedCelled, Sides,
@@ -212,6 +212,7 @@ impl ResolvableCell for Packed<TableCell> {
         styles: StyleChain,
         kind: Smart<TableCellKind>,
     ) -> Cell {
+        use typst_library::foundations::Resolve;
         let cell = &mut *self;
         let colspan = cell.colspan.get(styles);
         let rowspan = cell.rowspan.get(styles);
@@ -312,6 +313,7 @@ impl ResolvableCell for Packed<GridCell> {
         styles: StyleChain,
         _: Smart<TableCellKind>,
     ) -> Cell {
+        use typst_library::foundations::Resolve;
         let cell = &mut *self;
         let colspan = cell.colspan.get(styles);
         let rowspan = cell.rowspan.get(styles);
