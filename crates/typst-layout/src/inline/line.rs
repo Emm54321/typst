@@ -1,20 +1,26 @@
+use std::collections::HashMap;
 use std::fmt::{self, Debug, Formatter};
 use std::ops::{Deref, DerefMut};
 
 use ecow::EcoVec;
 use typst_library::engine::Engine;
 use typst_library::introspection::{SplitLocator, Tag, TagFlags};
-use typst_library::layout::{Abs, Dir, Em, Fr, Frame, FrameItem, FrameKind, Point};
+use typst_library::layout::{
+    Abs, AlignPointId, Dir, Em, Fr, Frame, FrameItem, FrameKind, Point,
+};
 use typst_library::model::ParLineMarker;
 use typst_library::text::{FontInstance, Lang, TextElem, families, variant};
 use typst_utils::Numeric;
 
 use super::*;
+use crate::align_engine::AlignmentInfos;
 use crate::inline::linebreak::Trim;
 use crate::inline::shaping::{Adjustability, ShapedGlyph};
 use crate::modifiers::{
     FrameModifiers, FrameModify, FrameModifyText, layout_and_modify_without_links,
 };
+
+use crate::AlignmentEngine;
 
 const SHY: char = '\u{ad}';
 const HYPHEN: char = '-';
@@ -585,17 +591,16 @@ pub fn commit<'l>(
         }
     }
 
-    let mut top = Abs::zero();
-    let mut bottom = Abs::zero();
-
     // Build the frames and determine the height and baseline.
     let mut frames = vec![];
     let mut frame_index = 0;
+    let mut align_points: HashMap<AlignPointId, (Abs, bool, bool)> = HashMap::default();
+    let mut align_engine = AlignmentEngine::new(1, false);
+    let baseline_point = AlignPointId::unique();
+    align_engine.add_point(&baseline_point, 0..1, Abs::zero(), Abs::zero());
     for &(idx, ref item) in line.items.iter_indexed() {
         let mut push = |offset: &mut Abs, frame: Frame, idx: LogicalIndex| {
             let width = frame.width();
-            top.set_max(frame.baseline());
-            bottom.set_max(frame.size().y - frame.baseline());
             frames.push((*offset, Some(frame), idx, Some(frame_index), item));
             frame_index += 1;
             *offset += width;
@@ -642,6 +647,14 @@ pub fn commit<'l>(
                 // In addition, events don't affect visual frame indices.
                 frames.push((offset, None, idx, None, item));
             }
+            Item::AlignPoint(name, horizontal, vertical) => {
+                let id = AlignPointId::from(name);
+                align_points.insert(id.clone(), (offset, *horizontal, *vertical));
+                if *vertical {
+                    align_engine.add_point(&id, 0..1, Abs::zero(), Abs::zero());
+                    align_engine.add_relation(&baseline_point, &id, Abs::zero());
+                }
+            }
         }
     }
 
@@ -649,6 +662,54 @@ pub fn commit<'l>(
     if !fr.is_zero() {
         remaining = Abs::zero();
     }
+
+    // Handle vertical alignment.
+    for (_offset, frame, _idx, _, _) in &frames {
+        if let Some(frame) = frame {
+            // Add align points coming from contained frames.
+            align_engine.add_point_group(
+                0..1,
+                frame.height(),
+                frame.align_points().iter_vertical(),
+            );
+        }
+    }
+
+    // Frames that are not linked to the baseline in any way, must be linked to the baseline now.
+    // If several frames are linked together but not tied to the baseline, the first one will be
+    // aligned on the baseline and the others will be aligned through the first one.
+    for (_offset, frame, _idx, _, _) in &frames {
+        if let Some(frame) = frame {
+            let mut linked = false;
+            for (_, id) in frame.align_points().iter_vertical() {
+                if align_engine.is_same_group(id, &baseline_point) {
+                    linked = true;
+                    break;
+                }
+            }
+            if !linked {
+                if let Some((point_y, id)) = frame.align_points().first_vertical() {
+                    align_engine.add_relation(
+                        &baseline_point,
+                        id,
+                        point_y - frame.baseline(),
+                    );
+                } else {
+                    align_engine.add_point(
+                        &baseline_point,
+                        0..1,
+                        frame.baseline(),
+                        frame.height() - frame.baseline(),
+                    );
+                }
+            }
+        }
+    }
+
+    let align_infos = align_engine.compute();
+
+    let top = align_infos.get_position(&baseline_point);
+    let bottom = align_infos.get_zone_size(0) - top;
 
     let size = Size::new(width, top + bottom);
     let mut output = Frame::soft(size);
@@ -663,7 +724,18 @@ pub fn commit<'l>(
     // during introspection and thus things like counters.
     frames.sort_unstable_by_key(|(_, _, idx, _, _)| *idx);
 
-    build_output(p, active_links, remaining, top, frames, &mut output);
+    build_output(p, active_links, remaining, top, &align_infos, frames, &mut output);
+
+    // Set the line align points.
+    #[allow(clippy::iter_over_hash_type)]
+    for (name, (offset, horizontal, vertical)) in align_points {
+        let x = offset + p.config.align.position(remaining);
+        output
+            .align_points_mut()
+            .add(Point::new(x, top), name, horizontal, vertical);
+    }
+    // Cancel the effect of the random iteration order.
+    output.align_points_mut().sort();
 
     Ok(output)
 }
@@ -676,6 +748,7 @@ fn build_output<'a>(
     active_links: &mut Vec<&'a Linkage>,
     remaining: Abs,
     top: Abs,
+    align_infos: &AlignmentInfos,
     frames: Vec<(Abs, Option<Frame>, LogicalIndex, Option<usize>, &'a ItemEntry<'_>)>,
     output: &mut Frame,
 ) {
@@ -693,7 +766,11 @@ fn build_output<'a>(
 
         if let Some(frame) = frame {
             let x = offset + p.config.align.position(remaining);
-            let y = top - frame.baseline();
+            let y = if let Some((point_y, id)) = frame.align_points().first_vertical() {
+                align_infos.get_position(id) - point_y
+            } else {
+                top - frame.baseline()
+            };
 
             frame_width = frame.width();
             frame_top = frame.baseline();

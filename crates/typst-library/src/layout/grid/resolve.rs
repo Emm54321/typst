@@ -10,8 +10,9 @@ use typst_library::diag::{
 use typst_library::engine::Engine;
 use typst_library::foundations::{Content, Fold, Packed, Smart, StyleChain};
 use typst_library::layout::{
-    Abs, Alignment, Axes, Celled, GridCell, GridChild, GridElem, GridItem, Length,
-    OuterHAlignment, OuterVAlignment, Rel, ResolvedCelled, Sides, Sizing,
+    Abs, Alignment, Axes, Celled, FixedAlignment, GridCell, GridChild, GridElem,
+    GridItem, Length, OuterHAlignment, OuterVAlignment, Rel, ResolvedCelled, Sides,
+    Sizing,
 };
 use typst_library::model::{TableCell, TableChild, TableElem, TableItem};
 use typst_library::text::TextElem;
@@ -211,6 +212,7 @@ impl ResolvableCell for Packed<TableCell> {
         styles: StyleChain,
         kind: Smart<TableCellKind>,
     ) -> Cell {
+        use typst_library::foundations::Resolve;
         let cell = &mut *self;
         let colspan = cell.colspan.get(styles);
         let rowspan = cell.rowspan.get(styles);
@@ -236,7 +238,7 @@ impl ResolvableCell for Packed<TableCell> {
         cell.x.set(Smart::Custom(x));
         cell.y.set(Smart::Custom(y));
         cell.fill.set(Smart::Custom(fill.clone()));
-        cell.align.set(match align {
+        let align = match align {
             Smart::Custom(align) => Smart::Custom(
                 cell.align.get(styles).map_or(align, |inner| inner.fold(align)),
             ),
@@ -244,7 +246,9 @@ impl ResolvableCell for Packed<TableCell> {
             // cell's alignment instead (which, in the end, will fold with
             // the outer alignment when it is effectively displayed).
             Smart::Auto => cell.align.get(styles),
-        });
+        };
+        cell.align.set(align);
+        let align = align.resolve(styles).unwrap_or(Axes::splat(FixedAlignment::Start)); //FIXME
         cell.inset.set(Smart::Custom(
             cell.inset.get(styles).map_or(inset, |inner| inner.fold(inset)),
         ));
@@ -268,6 +272,7 @@ impl ResolvableCell for Packed<TableCell> {
             fill,
             colspan,
             rowspan,
+            align,
             stroke,
             stroke_overridden,
             breakable,
@@ -308,6 +313,7 @@ impl ResolvableCell for Packed<GridCell> {
         styles: StyleChain,
         _: Smart<TableCellKind>,
     ) -> Cell {
+        use typst_library::foundations::Resolve;
         let cell = &mut *self;
         let colspan = cell.colspan.get(styles);
         let rowspan = cell.rowspan.get(styles);
@@ -331,7 +337,7 @@ impl ResolvableCell for Packed<GridCell> {
         cell.x.set(Smart::Custom(x));
         cell.y.set(Smart::Custom(y));
         cell.fill.set(Smart::Custom(fill.clone()));
-        cell.align.set(match align {
+        let align = match align {
             Smart::Custom(align) => Smart::Custom(
                 cell.align.get(styles).map_or(align, |inner| inner.fold(align)),
             ),
@@ -339,7 +345,9 @@ impl ResolvableCell for Packed<GridCell> {
             // cell's alignment instead (which, in the end, will fold with
             // the outer alignment when it is effectively displayed).
             Smart::Auto => cell.align.get(styles),
-        });
+        };
+        cell.align.set(align);
+        let align = align.resolve(styles).unwrap_or(Axes::splat(FixedAlignment::Start)); //FIXME
         cell.inset.set(Smart::Custom(
             cell.inset.get(styles).map_or(inset, |inner| inner.fold(inset)),
         ));
@@ -362,6 +370,7 @@ impl ResolvableCell for Packed<GridCell> {
             fill,
             colspan,
             rowspan,
+            align,
             stroke,
             stroke_overridden,
             breakable,
@@ -576,6 +585,8 @@ pub struct Cell {
     pub colspan: NonZeroUsize,
     /// The amount of rows spanned by the cell.
     pub rowspan: NonZeroUsize,
+    /// The cell alignment.
+    pub align: Axes<FixedAlignment>,
     /// The cell's stroke.
     ///
     /// We use an Arc to avoid unnecessary space usage when all sides are the
@@ -603,6 +614,7 @@ impl Cell {
             fill: None,
             colspan: NonZeroUsize::ONE,
             rowspan: NonZeroUsize::ONE,
+            align: Axes::new(FixedAlignment::Start, FixedAlignment::Start),
             stroke: Sides::splat(None),
             stroke_overridden: Sides::splat(false),
             breakable: true,

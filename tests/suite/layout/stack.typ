@@ -104,3 +104,129 @@ World! 🌍
   // Error: 3-40 stack spacing is infinite
   stack(spacing: infinite-length)[A][B]
 })
+
+--- stack-alignpt paged ---
+#set page(width: auto)
+#let A = { align-point("A"); [A] }
+#let B = { align-point("B"); [B] }
+#stack(
+  spacing: 5pt,
+  [aaa#{A}aaa],
+  [a#{A}aaaaaaa],
+  [bbbbbbb#{B}b],
+  [aaaaa#{A}aa],
+  [b#{B}bbb],
+  [bb#{B}b],
+)
+
+--- stack-alignpt-right paged ---
+#set page(width: auto)
+#let A = { align-point("A"); [A] }
+#let B = { align-point("B"); [B] }
+#rect(stack(
+  spacing: 5pt,
+  align(right, [aaa#{A}aaa]),
+  align(right, [a#{A}aaaaaaa]),
+  align(right, [bbbbbbb#{B}bbbbb]),
+  align(right, [aaaaa#{A}aa]),
+  align(right, [b#{B}bbb]),
+  align(right, [bb#{B}b]),
+))
+
+--- stack-alignpt-right-fixed-width paged ---
+#set page(width: auto)
+#let A = { align-point("A"); [A] }
+#let B = { align-point("B"); [B] }
+#rect(width: 30mm, stack(
+  spacing: 5pt,
+  align(right, [aaa#{A}aaa]),
+  align(right, [a#{A}aaaaaaa]),
+  align(right, [bbbbbbb#{B}bbbbb]),
+  align(right, [aaaaa#{A}aa]),
+  align(right, [b#{B}bbb]),
+  align(right, [bb#{B}b]),
+))
+
+--- stack-alignpt-center paged ---
+#set page(width: auto)
+#let A = { align-point("A"); [A] }
+#let B = { align-point("B"); [B] }
+#rect(stack(
+  spacing: 5pt,
+  align(center, [aaa#{A}aaa]),
+  align(center, [a#{A}aaaaaaa]),
+  align(center, [bbbbbbb#{B}b]),
+  align(center, [xxxxxxxxxxxxxxxxxxx]),
+  align(center, [aaaaa#{A}aa]),
+  align(center, [b#{B}bbb]),
+  align(center, [bb#{B}b]),
+))
+
+--- stack-alignpt-linked paged ---
+#set page(width: auto)
+#let A = { align-point("A"); [A] }
+#let B = { align-point("B"); [B] }
+#let C = { align-point("C"); [C] }
+#stack(
+  spacing: 5pt,
+  [aaa#{A}aaa],
+  [cc#{C}c],
+  [a#{A}aaaaaaa],
+  [bbb#{A}bbbb#{B}b],
+  [aaaaa#{A}aa],
+  [b#{B}bb#{C}b],
+  [bb#{B}b],
+  [cccc#{C}cc],
+)
+
+--- stack-alignpt-ltr paged ---
+#set page(width: auto)
+#let A = { align-point("A"); [A] }
+#let B = { align-point("B"); [B] }
+#stack(
+  dir: ltr,
+  spacing: 5pt,
+  [aa\
+   a#{A}a\aaaa],
+  [a#{A}aa\
+   aaaaa],
+  [bbb\
+   bbbb#{B}b\
+   bb\
+   bbb],
+  [a\
+   aa\
+   aa#{A}aa],
+  [b#{B}b\
+   bb],
+  [bb#{B}b],
+)
+
+--- stack-alignpt-ltr-align paged ---
+#set page(width: auto)
+#let A = { align-point("A"); [A] }
+#let B = { align-point("B"); [B] }
+#stack(
+  dir: ltr,
+  spacing: 5pt,
+  align(top, [aa\
+   a#{A}a\aaaa]),
+  align(top, [a#{A}aa\
+   aaaaa]),
+  [x\
+   x\
+   x\
+   x\
+   x\
+   x],
+  align(bottom, [bbb\
+   bbbb#{B}b\
+   bb\
+   bbb]),
+  align(top, [a\
+   aa\
+   aa#{A}aa]),
+  align(bottom, [b#{B}b\
+   bb]),
+  align(bottom, [bb#{B}b]),
+)
